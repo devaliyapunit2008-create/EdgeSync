@@ -1,0 +1,13 @@
+# Original EdgeSync source review
+
+| Original file | Finding and change |
+| --- | --- |
+| `auth.py` | JWT signing had a fallback secret. Existing passwords used Passlib bcrypt, which was susceptible to dependency incompatibilities on newer bcrypt installations. EdgeSync now requires a configured JWT signing secret, uses bcrypt directly, and supports legacy hashes. JWT sessions can be revoked at logout. |
+| `database.py` | The connection string contained credentials and SQL echo was enabled. The file model redeclared two ownership columns and lacked a stable object key, baseline digest, and folder relation. Connection settings now come from the environment. Existing user, group, membership and metadata models remain in PostgreSQL. |
+| `init_db.py`, `migrate_files.py` | Table creation could leave an older schema only partially upgraded. Both entry points now use the same repeatable migration. |
+| `node1/main.py` | Signup checked duplicates before normalizing email. Group creation committed before creating membership. Invite acceptance trusted a supplied user ID. Group listing, folders, deletion, session revocation and reliable live updates were missing. Uploads could report HTTP 200 when both replicas failed. Filenames identified physical storage objects, allowing collisions. Downloads did not verify bytes. These flows now use authenticated ownership checks and unique, checksum-verified objects. |
+| `node2/main.py`, `node3/main.py` | Upload and download had a shared-secret check, while hash, health and replication routes were public. The two copies of the implementation drifted. All replica operations now require the node secret and share one implementation. Storage uses atomic writes, separate object keys, and deletion markers. |
+| `dashboard.html` | The file contained a Python wrapper around the HTML. Login retried failed JSON as an unsupported form request, groups depended on browser storage, invitation requests omitted the required JSON body, and polling was only started for restored sessions. The same dashboard layout now uses server-backed state, a secure-session cookie when served over HTTPS, and server-sent updates. |
+| `dashboard_backup.html` | The fenced backup was unused by the running app and its calls used older request shapes. The current dashboard incorporates the node-status control and integrity verification. |
+
+The updated ZIP includes application source and setup materials. The original Git history, caches, obsolete dashboard backup, and uploaded storage payloads stay in the original attachment. Refer to [MIGRATION.md](MIGRATION.md) for recovering those files with verified authorization.

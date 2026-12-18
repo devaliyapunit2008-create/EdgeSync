@@ -1,79 +1,302 @@
-# EdgeSync
 
-EdgeSync is a FastAPI and PostgreSQL application for personal cloud storage and private group workspaces. Node 1 serves the dashboard and authenticates users. Nodes 2 and 3 hold replicas. Start with the Windows instructions below, or use [MIGRATION.md](MIGRATION.md) to upgrade an existing installation.
+# EdgeSync – Distributed File Sharing System
 
-## Windows setup
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-336791)
+![JavaScript](https://img.shields.io/badge/JavaScript-Frontend-F7DF1E)
+![Render](https://img.shields.io/badge/Render-Deployment-46E3B7)
 
-1. Extract the ZIP to a local folder such as `C:\Projects\EdgeSync`. Install Python 3.11 or 3.12 and PostgreSQL with either pgAdmin or `psql`. Check that the PostgreSQL Windows service is running. Keep Node 1, Node 2, and Node 3 stopped while you set up the database.
-2. Open PowerShell in the extracted folder. The commands below invoke the virtual environment directly, so you can use them without changing PowerShell execution policy.
+## Project Overview
 
-   ```powershell
-   cd C:\Projects\EdgeSync
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   Copy-Item .env.example .env
-   ```
+EdgeSync is a cloud-based distributed file-sharing platform designed for personal storage and private group collaboration.
 
-   If you installed Python 3.11, use `py -3.11` in the first Python command.
+The application uses a three-node architecture to replicate files, verify data integrity, and recover files from available replicas when a stored copy becomes unavailable or corrupted.
 
-3. For a new installation, in pgAdmin connect as your PostgreSQL administrator. Open the Query Tool on the `postgres` database. Run each statement separately. Choose your own database password in the first statement. To use the original EdgeSync database, follow [MIGRATION.md](MIGRATION.md) instead of creating a blank database.
+EdgeSync demonstrates practical concepts of distributed systems, full-stack development, authentication, database management, REST APIs, and cloud deployment.
 
-   ```sql
-   CREATE ROLE edgesync LOGIN PASSWORD 'replace-db-password';
-   CREATE DATABASE edgesync OWNER edgesync;
-   ```
+## Live Demo
 
-4. Generate two different random values. Run this command twice and keep the outputs private.
+**Website:** https://edgesync-node1.onrender.com/
 
-   ```powershell
-   .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
-   notepad .env
-   ```
+The application is hosted on Render and uses Neon PostgreSQL.
 
-   Set `DATABASE_URL` to your PostgreSQL role, password, host, port, and database. URL-encode any special characters in the password before inserting it into the connection URL. Set `EDGESYNC_JWT_SECRET` and `EDGESYNC_NODE_SECRET` to the two generated values. Each node reads the same `.env` from the project root when run on the same PC.
+> This is an educational cloud demo. Free hosting may cause cold starts and temporary unavailability. Uploaded files may be lost after server restarts or redeployments. Use sample files only.
 
-5. Initialize or upgrade the database.
+## Key Features
 
-   ```powershell
-   .\.venv\Scripts\python.exe migrate_files.py
-   ```
+- User registration, login, and logout
+- JWT-based authentication
+- Personal file storage
+- Private group-based file sharing
+- Real-time in-app invitations
+- Accept and decline group invitations
+- File upload and download
+- Nested folder management
+- File search and deletion
+- Three-node file replication
+- SHA-256 file integrity verification
+- Replica-based file recovery
+- Automatic replica repair
+- Real-time dashboard updates using SSE
+- Cloud-hosted PostgreSQL database
+- Responsive web interface
 
-6. Open three PowerShell windows in the same project root. Run one command in each window and leave all three running. Use one Uvicorn worker per replica.
+## System Architecture
 
-   **Window 1**
+```mermaid
+flowchart TD
+    U[User / Web Browser] -->|HTTPS| N1[Node 1 - Main Gateway]
+    N1 -->|SQLAlchemy| DB[(Neon PostgreSQL)]
+    N1 <-->|Replication and Recovery| N2[Node 2 - Replica]
+    N1 <-->|Replication and Recovery| N3[Node 3 - Replica]
+    N1 --> S1[(Node 1 Storage)]
+    N2 --> S2[(Node 2 Storage)]
+    N3 --> S3[(Node 3 Storage)]
+```
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn node1.main:app --host 127.0.0.1 --port 8001
-   ```
+| Component | Responsibility |
+|---|---|
+| Node 1 | Authentication, dashboard, file management and replication |
+| Node 2 | Replica storage and file recovery |
+| Node 3 | Replica storage and file recovery |
+| PostgreSQL | Users, sessions, groups, invitations and file metadata |
 
-   **Window 2**
+## Technology Stack
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn node2.main:app --host 127.0.0.1 --port 8002
-   ```
+| Category | Technologies |
+|---|---|
+| Frontend | HTML, CSS, JavaScript |
+| Backend | Python, FastAPI |
+| Database | PostgreSQL, SQLAlchemy |
+| Authentication | JWT, Password Hashing |
+| Real-Time Communication | Server-Sent Events (SSE) |
+| Data Integrity | SHA-256 |
+| API Communication | REST APIs, HTTPX |
+| Cloud Hosting | Render |
+| Cloud Database | Neon |
+| Version Control | Git, GitHub |
 
-   **Window 3**
+## How EdgeSync Works
 
-   ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn node3.main:app --host 127.0.0.1 --port 8003
-   ```
+### File Replication
 
-7. Open [EdgeSync](http://localhost:8001/dashboard). Create an account, check **Storage nodes** on the home page, and then upload a file into **Personal** or a group. Use **My files** to pick a workspace and folder. Select **New folder** inside an existing folder to create a subfolder. Delete permission belongs to the uploader. Sign out from the top bar.
+1. An authenticated user uploads a file.
+2. Node 1 stores the file and saves its metadata in PostgreSQL.
+3. A SHA-256 hash is generated.
+4. The file is replicated to Node 2 and Node 3.
+5. Replication status is displayed to the user.
+6. Pending replicas are retried automatically.
 
-## Invitations and sharing
+### File Integrity and Recovery
 
-- Create a group and select **Invite** on its card. The recipient can create an account after the invitation is sent.
-- In the default local `EMAIL_MODE=outbox`, open the newest `.eml` in the project’s `.mail-outbox` directory. Copy its link into a private browser window or another browser profile. Sign in or sign up using the invited email address, then select **Accept invitation**.
-- For real mail, set `EMAIL_MODE=smtp`, an authorized `SMTP_FROM` address, and your provider’s `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, and `SMTP_PASSWORD` in `.env`. Use port 587 with `SMTP_SSL=0` for STARTTLS, or port 465 with `SMTP_SSL=1` for implicit TLS when your provider specifies those settings. Restart Node 1 after changes.
-- For invitations used on other devices, set `PUBLIC_URL` to the reachable HTTPS origin serving Node 1 before sending. The link is single-use and expires after seven days. Sending another invitation to the same pending address replaces the prior link.
-- Upload a file with the group selected to share it with all accepted group members. A recipient can open the group folder or use **Shared with me**. Changes appear automatically in connected dashboards, usually within a few seconds.
+EdgeSync compares stored file copies against their original SHA-256 hash.
 
-## Replication and recovery
+If the primary file copy is missing or corrupted, Node 1 attempts to retrieve a verified copy from Node 2 or Node 3.
 
-Node 1 durably saves the bytes and commits one metadata row per file before attempting backups. The dashboard reports how many copies were confirmed. If a replica is temporarily unavailable, Node 1 retries in the background. Downloads check the bytes against the original digest and try Node 2 and Node 3 if an earlier copy is missing or corrupt. The **Verify** button shows each copy’s status.
+Background maintenance attempts to repair missing or corrupted replicas when a healthy copy is available.
 
-For a local failover demonstration, upload a test file and confirm all three copies. In a separate PowerShell window, locate its object key in PostgreSQL, temporarily move the Node 1 copy out of `node1\storage\objects`, and download again. Check the response’s `X-Served-By` header in browser developer tools. Replica maintenance may restore the local copy during the demonstration. Restart any stopped replica and use **Verify** again after maintenance has had time to run.
+### Private Group Collaboration
 
-Node 1 remains the application gateway. Replica failover works for missing or damaged copies and unreachable replica nodes while Node 1 and PostgreSQL are reachable. A Node 1 process outage requires restarting it or recovering the gateway separately. PostgreSQL and replica storage still need backups.
+1. Create a private group.
+2. Invite an existing registered user using their email address.
+3. The recipient receives an in-app invitation.
+4. The recipient accepts or declines the invitation.
+5. Accepted members can access files shared within the group.
+6. Connected dashboards receive automatic updates through SSE.
 
-For an internet-facing deployment, put Node 1 behind a TLS reverse proxy with SSE buffering disabled. Set `PUBLIC_URL` to the external HTTPS origin, keep database and replica ports off the public network, configure rate limits for signup and login, and keep the project and its storage accessible only to the service account. If replicas run on different machines, use private networking and TLS for node requests and copy only the shared node secret to the replica hosts. Store `.env` and the local mail outbox outside shared directories and source control.
+## Project Structure
+
+```text
+EdgeSync/
+├── node1/
+│   └── main.py
+├── node2/
+│   └── main.py
+├── node3/
+│   └── main.py
+├── auth.py
+├── cluster.py
+├── config.py
+├── database.py
+├── storage.py
+├── dashboard.html
+├── dashboard.js
+├── init_db.py
+├── migrate_files.py
+├── requirements.txt
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+## Local Installation (Windows)
+
+### Prerequisites
+
+- Python 3.11 or 3.12
+- PostgreSQL
+- Git
+- VS Code or another code editor
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/devaliyapunit2008-create/EdgeSync.git
+cd EdgeSync
+```
+
+### 2. Create a Virtual Environment
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+### 3. Configure PostgreSQL
+
+Run the following statements separately using pgAdmin or psql.
+
+```sql
+CREATE ROLE edgesync LOGIN PASSWORD 'replace-db-password';
+CREATE DATABASE edgesync OWNER edgesync;
+```
+
+### 4. Configure Environment Variables
+
+Generate two independent secrets by running this command twice:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Update the `.env` file:
+
+```env
+DATABASE_URL=postgresql://edgesync:YOUR_PASSWORD@localhost:5432/edgesync
+EDGESYNC_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
+EDGESYNC_NODE_SECRET=YOUR_GENERATED_NODE_SECRET
+PUBLIC_URL=http://localhost:8001
+NODE2_URL=http://127.0.0.1:8002
+NODE3_URL=http://127.0.0.1:8003
+MAX_UPLOAD_MB=25
+```
+
+URL-encode special characters in the database password.
+
+Never commit actual credentials or secret keys to GitHub.
+
+### 5. Initialize the Database
+
+```powershell
+.\.venv\Scripts\python.exe migrate_files.py
+```
+
+For an existing installation, refer to [MIGRATION.md](MIGRATION.md).
+
+### 6. Start All Three Nodes
+
+Open three separate PowerShell terminals in the project directory.
+
+**Node 1**
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn node1.main:app --host 127.0.0.1 --port 8001
+```
+
+**Node 2**
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn node2.main:app --host 127.0.0.1 --port 8002
+```
+
+**Node 3**
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn node3.main:app --host 127.0.0.1 --port 8003
+```
+
+### 7. Open the Application
+
+Visit:
+
+http://localhost:8001/dashboard
+
+## Cloud Deployment
+
+EdgeSync is deployed using three Render web services and a Neon PostgreSQL database.
+
+| Service | Role |
+|---|---|
+| Render Node 1 | Main application gateway |
+| Render Node 2 | Replica server |
+| Render Node 3 | Replica server |
+| Neon | PostgreSQL database |
+
+## Security Features
+
+- JWT-based user authentication
+- Password hashing
+- Session revocation on logout
+- Private group access control
+- Authenticated replica communication
+- Secure cookies for HTTPS deployments
+- File size limits
+- Storage key validation
+- SHA-256 integrity checks
+- Environment-based secret management
+
+## Testing
+
+The project supports testing of:
+
+- User registration and authentication
+- File upload and download
+- Three-node replication
+- File integrity verification
+- Private group sharing
+- Invitation acceptance and rejection
+- Real-time dashboard updates
+- Replica recovery and repair
+
+See [TESTING.md](TESTING.md) for additional testing guidance.
+
+## Current Limitations
+
+- Node 1 remains the main application gateway.
+- Replica recovery requires an available gateway and a healthy file copy.
+- Free Render storage is ephemeral.
+- Free hosting has usage limits and cold starts.
+- Email ownership verification is not yet implemented.
+- Production-grade rate limiting and persistent storage are future improvements.
+
+## Future Enhancements
+
+- Persistent cloud object storage
+- Email ownership verification
+- Highly available application gateway
+- File version history
+- File sharing with configurable permissions
+- Storage usage analytics
+- Improved monitoring and logging
+- Automated deployment and testing pipelines
+
+## Learning Outcomes
+
+This project provided practical experience in:
+
+- Distributed system architecture
+- Backend API development
+- Database design and integration
+- Authentication and authorization
+- Data replication and recovery
+- Real-time web applications
+- Cloud deployment
+- Full-stack software development
+
+---
+
+**EdgeSync – Distributed File Sharing System**
+
+Built as a software engineering portfolio project demonstrating distributed systems and cloud-based application development.
